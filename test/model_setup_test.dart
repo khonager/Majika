@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_gemma/flutter_gemma.dart' show ModelFileType;
 import 'package:majika/core/ai/device_capacity.dart';
 import 'package:majika/core/ai/local_ai_service.dart';
 import 'package:majika/core/ai/local_ai_settings.dart';
@@ -68,10 +69,18 @@ void main() {
       ).blockingReason(model),
       contains('RAM'),
     );
-    expect(
-      const DeviceCapacity(platform: TargetPlatform.iOS).blockingReason(model),
-      contains('supported'),
+    expect(model.fileType, ModelFileType.litertlm);
+    const iphone = DeviceCapacity(
+      platform: TargetPlatform.iOS,
+      ramMb: 8192,
+      freeStorageBytes: 8000000000,
     );
+    expect(iphone.blockingReason(model), isNull);
+    const simulator = DeviceCapacity(
+      platform: TargetPlatform.iOS,
+      supportedArchitecture: false,
+    );
+    expect(simulator.blockingReason(model), isNotNull);
   });
 
   test('Qwen3 uses its documented short-response protocol', () {

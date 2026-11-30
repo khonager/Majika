@@ -112,10 +112,11 @@ const downloadableAiModels = [
     mobileUrl:
         'https://huggingface.co/litert-community/Qwen3-4B/resolve/84cc5a35c9c65cd18fcd65bb1f3a7d77a4acfe6e/qwen3_4b_mixed_int4.litertlm',
     description:
-        'A larger download for Android and Linux. Setup runs a generation check before activation.',
+        'A larger download for iPhone, iPad, Android and Linux. Setup runs a generation check before activation.',
     modelType: ModelType.qwen,
     isAdvanced: true,
-    supportedPlatforms: {TargetPlatform.android, TargetPlatform.linux},
+    fileType: ModelFileType.litertlm,
+    supportedPlatforms: {..._mobileOnDevicePlatforms, TargetPlatform.linux},
   ),
   DownloadableAiModel(
     id: 'deepseek_r1_qwen_1_5b',
