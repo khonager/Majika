@@ -201,27 +201,32 @@ Future<Map<String, Object?>> _runPrompt(
   final output = StringBuffer();
   String? error;
   String? conversationId;
-  final promptText = model.path.toLowerCase().contains('qwen3')
-      ? '${prompt.prompt}\n/no_think'
-      : prompt.prompt;
+  final qwen3 = model.path.toLowerCase().contains('qwen3');
+  final promptText = qwen3 ? '${prompt.prompt}\n/no_think' : prompt.prompt;
 
   try {
     final conversation = await client.createConversation(
-      CreateConversationRequest(),
+      CreateConversationRequest(
+        samplerConfig: SamplerConfig(
+          topK: qwen3 ? 20 : 1,
+          topP: 0.95,
+          temperature: qwen3 ? 0.7 : 0.1,
+        ),
+      ),
     );
     conversationId = conversation.conversationId;
     final stream = client.chat(
       ChatRequest()
         ..conversationId = conversationId
         ..text = promptText,
+      options: CallOptions(timeout: const Duration(minutes: 2)),
     );
-    await for (final response in stream.timeout(const Duration(minutes: 2))) {
+    await for (final response in stream) {
       if (response.hasError() && response.error.isNotEmpty) {
         error = response.error;
         break;
       }
       if (response.hasText()) output.write(response.text);
-      if (response.done) break;
     }
   } catch (caught) {
     error = caught.toString();
@@ -231,6 +236,7 @@ Future<Map<String, Object?>> _runPrompt(
       try {
         await client.closeConversation(
           CloseConversationRequest()..conversationId = conversationId,
+          options: CallOptions(timeout: const Duration(seconds: 5)),
         );
       } catch (caught) {
         error ??= caught.toString();

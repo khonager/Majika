@@ -298,9 +298,10 @@ class ModelDownloadManager extends ChangeNotifier {
       preferredBackend: PreferredBackend.cpu,
     );
     try {
+      final qwen3 = choice.name.toLowerCase().contains('qwen3');
       final chat = await model.createChat(
-        temperature: choice.id == 'qwen3_0_6b' ? 0.7 : 0.1,
-        topK: choice.id == 'qwen3_0_6b' ? 20 : 1,
+        temperature: qwen3 ? 0.7 : 0.1,
+        topK: qwen3 ? 20 : 1,
         tokenBuffer: 64,
         modelType: choice.modelType,
       );

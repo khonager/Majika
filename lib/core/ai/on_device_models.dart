@@ -36,7 +36,6 @@ const downloadableAiModels = [
         'https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/gemma3-1b-it-int4.task',
     desktopUrl:
         'https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/Gemma3-1B-IT_multi-prefill-seq_q4_ekv4096.litertlm',
-    accessUrl: 'https://huggingface.co/litert-community/Gemma3-1B-IT',
     description:
         'Smallest supported local option. Uses compact prompts and needs benchmark results before it should be treated as a quality default.',
     modelType: ModelType.gemmaIt,
@@ -48,6 +47,7 @@ const downloadableAiModels = [
     id: 'gemma3n_e2b_it',
     name: 'Gemma 3n E2B IT',
     sizeLabel: '3.1 GB',
+    desktopSizeLabel: '3.7 GB',
     providerLabel: 'Gemma',
     tier: AiModelTier.recommended,
     resourceLabel: 'Advanced Google multimodal model',
@@ -55,7 +55,6 @@ const downloadableAiModels = [
         'https://huggingface.co/google/gemma-3n-E2B-it-litert-preview/resolve/main/gemma-3n-E2B-it-int4.task',
     desktopUrl:
         'https://huggingface.co/google/gemma-3n-E2B-it-litert-lm/resolve/main/gemma-3n-E2B-it-int4.litertlm',
-    accessUrl: 'https://huggingface.co/google/gemma-3n-E2B-it-litert-preview',
     description:
         'Higher-capability Google model for newer devices with enough memory; candidate default once prompt benchmarks are green.',
     modelType: ModelType.gemmaIt,
@@ -67,7 +66,8 @@ const downloadableAiModels = [
   DownloadableAiModel(
     id: 'gemma3n_e4b_it',
     name: 'Gemma 3n E4B IT',
-    sizeLabel: '6.5 GB',
+    sizeLabel: '4.4 GB',
+    desktopSizeLabel: '4.9 GB',
     providerLabel: 'Gemma',
     tier: AiModelTier.high,
     resourceLabel: 'Large Google multimodal model',
@@ -75,7 +75,6 @@ const downloadableAiModels = [
         'https://huggingface.co/google/gemma-3n-E4B-it-litert-preview/resolve/main/gemma-3n-E4B-it-int4.task',
     desktopUrl:
         'https://huggingface.co/google/gemma-3n-E4B-it-litert-lm/resolve/main/gemma-3n-E4B-it-int4.litertlm',
-    accessUrl: 'https://huggingface.co/google/gemma-3n-E4B-it-litert-preview',
     description:
         'Large model option for powerful devices; benchmark before making it your daily default.',
     modelType: ModelType.gemmaIt,
@@ -101,6 +100,22 @@ const downloadableAiModels = [
     fileType: ModelFileType.task,
     isAdvanced: false,
     supportedPlatforms: _desktopOnDevicePlatforms,
+  ),
+  DownloadableAiModel(
+    id: 'qwen3_4b_int4',
+    name: 'Qwen3 4B',
+    sizeLabel: '2.7 GB',
+    providerLabel: 'Qwen',
+    tier: AiModelTier.high,
+    resourceLabel: 'Larger public text model',
+    // Later exports at the same filename require a different LiteRT runtime.
+    mobileUrl:
+        'https://huggingface.co/litert-community/Qwen3-4B/resolve/84cc5a35c9c65cd18fcd65bb1f3a7d77a4acfe6e/qwen3_4b_mixed_int4.litertlm',
+    description:
+        'A larger download for Android and Linux. Setup runs a generation check before activation.',
+    modelType: ModelType.qwen,
+    isAdvanced: true,
+    supportedPlatforms: {TargetPlatform.android, TargetPlatform.linux},
   ),
   DownloadableAiModel(
     id: 'deepseek_r1_qwen_1_5b',
@@ -149,13 +164,15 @@ const downloadableAiModels = [
 class DownloadableAiModel {
   final String id;
   final String name;
-  final String sizeLabel;
+  final String _sizeLabel;
+  final String? desktopSizeLabel;
+  String get sizeLabel =>
+      isDesktop ? desktopSizeLabel ?? _sizeLabel : _sizeLabel;
   final String providerLabel;
   final AiModelTier tier;
   final String resourceLabel;
   final String mobileUrl;
   final String? desktopUrl;
-  final String? accessUrl;
   final String description;
   final ModelType modelType;
   final ModelFileType fileType;
@@ -166,32 +183,35 @@ class DownloadableAiModel {
   const DownloadableAiModel({
     required this.id,
     required this.name,
-    required this.sizeLabel,
+    required String sizeLabel,
+    this.desktopSizeLabel,
     required this.providerLabel,
     required this.tier,
     required this.resourceLabel,
     required this.mobileUrl,
     this.desktopUrl,
-    this.accessUrl,
     required this.description,
     required this.modelType,
     this.fileType = ModelFileType.task,
     this.isAdvanced = false,
     this.needsHuggingFaceToken = false,
     required this.supportedPlatforms,
-  });
+  }) : _sizeLabel = sizeLabel;
 
   // Conservative product guidance, not a promise of throughput or accuracy.
   int get minimumRamMb => switch (id) {
     'gemma3n_e4b_it' => 12000,
-    'gemma3n_e2b_it' => 8000,
+    'gemma3n_e2b_it' || 'qwen3_4b_int4' => 8000,
     'qwen25_1_5b_instruct' || 'deepseek_r1_qwen_1_5b' => 6000,
     _ => 3000,
   };
 
-  int get downloadBytes => switch (id) {
-    'gemma3n_e4b_it' => 6500000000,
-    'gemma3n_e2b_it' => 3100000000,
+  int downloadBytesFor(TargetPlatform platform) => switch (id) {
+    'gemma3n_e4b_it' =>
+      _desktopOnDevicePlatforms.contains(platform) ? 4919541760 : 4405655031,
+    'gemma3n_e2b_it' =>
+      _desktopOnDevicePlatforms.contains(platform) ? 3655827456 : 3136226711,
+    'qwen3_4b_int4' => 2659057664,
     'qwen25_1_5b_instruct' => 1700000000,
     'deepseek_r1_qwen_1_5b' => 1800000000,
     _ => 650000000,
@@ -209,8 +229,6 @@ class DownloadableAiModel {
   }
 
   String get accessPageUrl {
-    final explicitUrl = accessUrl;
-    if (explicitUrl != null) return explicitUrl;
     final uri = Uri.parse(url);
     if (uri.host != 'huggingface.co' || uri.pathSegments.length < 2) {
       return url;

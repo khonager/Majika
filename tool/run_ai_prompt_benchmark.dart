@@ -95,7 +95,7 @@ Future<String> _requestModel(
     request.headers.set('HTTP-Referer', 'https://majika.local');
     request.headers.set('X-OpenRouter-Title', 'Majika AI Prompt Benchmark');
   }
-  request.write(
+  final payload = utf8.encode(
     jsonEncode({
       'model': model,
       'messages': [
@@ -106,6 +106,8 @@ Future<String> _requestModel(
       'stream': false,
     }),
   );
+  request.contentLength = payload.length;
+  request.add(payload);
 
   final response = await request.close().timeout(const Duration(seconds: 90));
   final body = await utf8.decodeStream(response);

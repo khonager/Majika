@@ -227,7 +227,11 @@ class AniListService implements MediaService, SuggestedTitleSearch {
     }
     if (searchText.isNotEmpty) {
       final relaxedVariables = {...variables}..remove('search');
-      return _searchPages(relaxedVariables, pageCount: 4);
+      final pool = await _searchPages(relaxedVariables, pageCount: 4);
+      final terms = _searchEvidenceTerms(searchText);
+      return pool
+          .where((item) => _searchEvidenceScore(item, terms) > 0)
+          .toList();
     }
     return candidates;
   }
@@ -245,9 +249,11 @@ class AniListService implements MediaService, SuggestedTitleSearch {
             : ['POPULARITY_DESC'],
         'page': page,
       });
-      final pageCandidates = parseCandidates(jsonDecode(response.body));
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final pageCandidates = parseCandidates(data);
       if (pageCandidates.isEmpty) break;
       candidates.addAll(pageCandidates);
+      if (data['data']?['Page']?['pageInfo']?['hasNextPage'] == false) break;
     }
     return _dedupe(candidates);
   }
@@ -461,7 +467,7 @@ class AniListService implements MediaService, SuggestedTitleSearch {
     String query,
     Map<String, dynamic> variables,
   ) async {
-    final response = await _client
+    Future<http.Response> send() => _client
         .post(
           Uri.parse(endpoint),
           headers: const {
@@ -472,6 +478,21 @@ class AniListService implements MediaService, SuggestedTitleSearch {
           body: jsonEncode({'query': query, 'variables': variables}),
         )
         .timeout(const Duration(seconds: 30));
+
+    var response = await send();
+    // These GraphQL operations are reads. Retry one brief service interruption.
+    final transient = const {502, 503, 504}.contains(response.statusCode);
+    final header = response.headers['retry-after'];
+    final seconds = header == null
+        ? (transient ? 1 : null)
+        : int.tryParse(header);
+    if ((transient || response.statusCode == 429) &&
+        seconds != null &&
+        seconds >= 0 &&
+        seconds <= 5) {
+      await Future<void>.delayed(Duration(seconds: seconds));
+      response = await send();
+    }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw AniListException(
@@ -769,6 +790,7 @@ class AniListService implements MediaService, SuggestedTitleSearch {
       $sort: [MediaSort]
     ) {
       Page(page: $page, perPage: $perPage) {
+        pageInfo { hasNextPage }
         media(
           type: $type,
           search: $search,

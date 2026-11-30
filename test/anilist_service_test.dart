@@ -7,6 +7,66 @@ import 'package:majika/core/models/recommendation_query.dart';
 import 'package:majika/core/services/anilist_service.dart';
 
 void main() {
+  test(
+    'recovers from a short AniList rate limit and stops at the last page',
+    () async {
+      var searches = 0;
+      final service = AniListService(
+        client: MockClient((request) async {
+          if (request.body.contains('GenreCollection')) {
+            return _json({
+              'data': {'GenreCollection': [], 'MediaTagCollection': []},
+            });
+          }
+          if (++searches == 1) {
+            return http.Response('', 429, headers: {'retry-after': '0'});
+          }
+          return _json({
+            'data': {
+              'Page': {
+                'media': [_candidateJson(1, 'Test')],
+                'pageInfo': {'hasNextPage': false},
+              },
+            },
+          });
+        }),
+      );
+      final items = await service.searchRecommendationCandidates(
+        const RecommendationQuery(mediaTypes: {'ANIME'}),
+      );
+      expect(items.single.title, 'Test');
+      expect(searches, 2);
+    },
+  );
+
+  test(
+    'a missed title search does not return unrelated popular releases',
+    () async {
+      final service = AniListService(
+        client: MockClient((request) async {
+          if (request.body.contains('GenreCollection')) {
+            return _json({'data': {}});
+          }
+          final variables = jsonDecode(request.body)['variables'] as Map;
+          return _json({
+            'data': {
+              'Page': {
+                'media': variables.containsKey('search')
+                    ? []
+                    : [_candidateJson(1, 'Something Else')],
+                'pageInfo': {'hasNextPage': false},
+              },
+            },
+          });
+        }),
+      );
+      final items = await service.searchRecommendationCandidates(
+        const RecommendationQuery(request: 'xyzquux', mediaTypes: {'ANIME'}),
+      );
+      expect(items, isEmpty);
+    },
+  );
+
   test('parses public AniList collection entries into normalized media', () {
     final items = AniListService.parseUserCollection({
       'data': {

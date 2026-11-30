@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:majika/core/ai/device_capacity.dart';
@@ -31,6 +32,46 @@ void main() {
       isFalse,
     );
     expect(passesModelReadinessCheck('<think>Ready</think> Hello!'), isFalse);
+  });
+
+  test(
+    'Gemma E4B uses the artifact and access page for the current platform',
+    () {
+      final gemma = downloadableAiModels.singleWhere(
+        (m) => m.id == 'gemma3n_e4b_it',
+      );
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      for (final platform in [TargetPlatform.android, TargetPlatform.linux]) {
+        debugDefaultTargetPlatformOverride = platform;
+        final desktop = platform == TargetPlatform.linux;
+        expect(
+          gemma.downloadBytesFor(platform),
+          desktop ? 4919541760 : 4405655031,
+        );
+        expect(gemma.sizeLabel, desktop ? '4.9 GB' : '4.4 GB');
+        expect(gemma.accessPageUrl, gemma.url.split('/resolve/').first);
+      }
+    },
+  );
+
+  test('the larger Qwen download is pinned and respects device capacity', () {
+    final model = downloadableAiModels.singleWhere(
+      (m) => m.id == 'qwen3_4b_int4',
+    );
+    expect(model.mobileUrl, isNot(contains('/resolve/main/')));
+    expect(model.needsHuggingFaceToken, isFalse);
+    expect(capacity.blockingReason(model), isNull);
+    expect(
+      const DeviceCapacity(
+        platform: TargetPlatform.android,
+        ramMb: 4000,
+      ).blockingReason(model),
+      contains('RAM'),
+    );
+    expect(
+      const DeviceCapacity(platform: TargetPlatform.iOS).blockingReason(model),
+      contains('supported'),
+    );
   });
 
   test('Qwen3 uses its documented short-response protocol', () {
