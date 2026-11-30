@@ -83,6 +83,50 @@ void main() {
     expect(simulator.blockingReason(model), isNotNull);
   });
 
+  testWidgets('iOS settings can select and activate the larger Qwen model', (
+    tester,
+  ) async {
+    const phone = DeviceCapacity(
+      platform: TargetPlatform.iOS,
+      ramMb: 8192,
+      freeStorageBytes: 8000000000,
+    );
+    final manager = ModelDownloadManager(
+      capacityLoader: () async => phone,
+      installer: (model, cancellation, progress, token) async {
+        expect(model.fileType, ModelFileType.litertlm);
+        expect(model.url, endsWith('qwen3_4b_mixed_int4.litertlm'));
+      },
+      validator: (model) async => expect(model.id, 'qwen3_4b_int4'),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(downloadManager: manager, deviceCapacity: phone),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final picker = find.byType(DropdownButton<DownloadableAiModel>);
+    await tester.scrollUntilVisible(
+      picker.hitTestable(),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Qwen3 4B').last);
+    await tester.pumpAndSettle();
+    final button = find.byKey(const ValueKey('download-recommended-ai-model'));
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(manager.phase, ModelDownloadPhase.ready);
+    expect((await LocalAiRuntimeSettings.load()).deviceModelName, 'Qwen3 4B');
+    await tester.pumpWidget(const SizedBox());
+    manager.dispose();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   test('Qwen3 uses its documented short-response protocol', () {
     expect(
       onDevicePrompt('Qwen3-0.6B', 'Return JSON'),
