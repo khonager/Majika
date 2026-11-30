@@ -1459,7 +1459,10 @@ class FlutterGemmaLocalAiService implements LocalAiService {
           requestedFormats.contains('CO_OP'))
         'MULTIPLAYER',
     };
-    final mediaTypes = {...ruleInterpreted.mediaTypes, ...modelMediaTypes};
+    final requestedTypes = original.effectiveMediaTypes();
+    final mediaTypes = requestedTypes.isNotEmpty
+        ? requestedTypes
+        : {...ruleInterpreted.mediaTypes, ...modelMediaTypes};
     final limitedTags = _limitAiSelectedTags([
       ...ruleInterpreted.aiSelectedTags,
       ...groundedTags,
@@ -2052,6 +2055,7 @@ This is not the final recommendation prompt. Preserve titles, franchises, creato
 Return JSON only. No markdown. No explanation.
 Return one object with exactly these keys: tags, formats, mediaTypes, includeAdult, searchText.
 Use empty arrays when no known AniList tag, broad format, or media type clearly matches.
+An anime request sets mediaTypes to ANIME. Leave formats empty unless the user asks for a release format such as a series or movie.
 Return at most $_maxAiSelectedTags tags, ordered from strongest to weakest signal.
 Do not return Steam store tags or Steam play capabilities.
 Keep leftover natural-language anime or manga terms in searchText.

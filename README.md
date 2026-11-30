@@ -23,6 +23,16 @@ needed for these models. The model size and device guidance appear before the
 download. You can leave Settings while it downloads; the app shows progress,
 checks that the model can generate text, then activates it automatically.
 
+Qwen3 4B is an optional 2.7 GB download on iPhone, iPad, Android and Linux. The
+picker shows it on devices with roughly 8 GB of RAM and sufficient storage.
+Its download is pinned to the export tested with Majika's bundled CPU runtime.
+Apple devices use the LiteRT-LM text model format supported by the iOS plugin.
+The device runs a generation check before activating it. Gemma 3n E4B IT
+is also available on supported phones with roughly 12 GB of RAM and Hugging
+Face access. Its phone download is 4.4 GB. Desktop local-server users can
+select Ollama's `qwen3:8b` or `qwen3:14b` after installing that model on
+their server.
+
 Android supports a background download notification with progress. Desktop
 transfers continue while the app is running. Installed models are restored when
 the app restarts. Cloud fallback is optional and off by default.

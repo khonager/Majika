@@ -98,6 +98,22 @@ void main() {
   );
 
   test(
+    'AniList model suggestions respect the selected source and format',
+    () async {
+      final service = FlutterGemmaLocalAiService(
+        textGenerator: (_, _) async =>
+            '{"tags":[],"formats":["SERIES"],"mediaTypes":["ANIME"],"searchText":"mystery"}',
+      );
+      final result = await service.interpretRecommendationRequest(
+        const RecommendationQuery(request: 'mystery', mediaTypes: {'MANGA'}),
+        availableTags: const ['Mystery'],
+      );
+      expect(result.effectiveMediaTypes(), {'MANGA'});
+      expect(result.formats, isEmpty);
+    },
+  );
+
+  test(
     'flutter gemma service sanitizes bloated search text and ignores adult hallucinations',
     () async {
       final service = FlutterGemmaLocalAiService(
@@ -2377,22 +2393,18 @@ void main() {
       },
     );
 
-    await service.chooseTopRecommendation(
-      _profile(),
-      [
-        _recommendation(
-          'anilist_fantasy_quest',
-          'Fantasy Quest',
-          tags: const ['Action', 'Adventure', 'Fantasy', 'Magic'],
-        ),
-        _recommendation(
-          'anilist_magic_school',
-          'Magic School Adventure',
-          tags: const ['Action', 'Adventure', 'Fantasy', 'Magic', 'School'],
-        ),
-      ],
-      query: const RecommendationQuery(request: 'magic school adventure'),
-    );
+    await service.chooseTopRecommendation(_profile(), [
+      _recommendation(
+        'anilist_fantasy_quest',
+        'Fantasy Quest',
+        tags: const ['Action', 'Adventure', 'Fantasy', 'Magic'],
+      ),
+      _recommendation(
+        'anilist_magic_school',
+        'Magic School Adventure',
+        tags: const ['Action', 'Adventure', 'Fantasy', 'Magic', 'School'],
+      ),
+    ], query: const RecommendationQuery(request: 'magic school adventure'));
 
     expect(capturedPrompt, contains("Prioritize the user's request"));
     expect(capturedPrompt, contains('Request-inferred AniList tags:'));
@@ -2567,14 +2579,10 @@ void main() {
         },
       );
 
-      final chosen = await service.chooseTopRecommendation(
-        _profile(),
-        [
-          _recommendation('anilist_local', 'Local Pick'),
-          _recommendation('anilist_other', 'Other Pick'),
-        ],
-        query: const RecommendationQuery(request: 'surreal mystery anime'),
-      );
+      final chosen = await service.chooseTopRecommendation(_profile(), [
+        _recommendation('anilist_local', 'Local Pick'),
+        _recommendation('anilist_other', 'Other Pick'),
+      ], query: const RecommendationQuery(request: 'surreal mystery anime'));
 
       expect(
         requestUrl.toString(),

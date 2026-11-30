@@ -81,6 +81,22 @@ const _externalLocalServerModelPresets = [
         'Majika default local-server model: strong instruction following without being too heavy.',
   ),
   _ServerModelPreset(
+    name: 'qwen3:8b',
+    runtime: _ServerRuntime.ollama,
+    tier: AiModelTier.high,
+    sizeLabel: '5.2 GB',
+    description:
+        'A larger local Qwen model for desktop searches and recommendations.',
+  ),
+  _ServerModelPreset(
+    name: 'qwen3:14b',
+    runtime: _ServerRuntime.ollama,
+    tier: AiModelTier.high,
+    sizeLabel: '9.3 GB',
+    description:
+        'For desktops with room for the model weights and the conversation context.',
+  ),
+  _ServerModelPreset(
     name: 'gemma3:1b',
     runtime: _ServerRuntime.ollama,
     tier: AiModelTier.low,
@@ -320,11 +336,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       .toList();
 
   List<DownloadableAiModel> get _visibleLocalAiModels {
+    final capacity = _deviceCapacity;
     final models = _availableLocalAiModels
         .where(
           (model) =>
               _showAdvancedLocalAi ||
               (!model.isAdvanced && !model.needsHuggingFaceToken) ||
+              ((model.id == 'qwen3_4b_int4' ||
+                      (model.id == 'gemma3n_e4b_it' && !model.isDesktop)) &&
+                  capacity != null &&
+                  (capacity.ramMb ?? 0) > 0 &&
+                  capacity.blockingReason(model) == null) ||
               model.id == _downloadedModelId ||
               model == _downloads.model,
         )

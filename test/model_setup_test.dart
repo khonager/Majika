@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_gemma/flutter_gemma.dart' show ModelFileType;
 import 'package:majika/core/ai/device_capacity.dart';
 import 'package:majika/core/ai/local_ai_service.dart';
 import 'package:majika/core/ai/local_ai_settings.dart';
@@ -32,6 +34,98 @@ void main() {
     );
     expect(passesModelReadinessCheck('<think>Ready</think> Hello!'), isFalse);
   });
+
+  test(
+    'Gemma E4B uses the artifact and access page for the current platform',
+    () {
+      final gemma = downloadableAiModels.singleWhere(
+        (m) => m.id == 'gemma3n_e4b_it',
+      );
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      for (final platform in [TargetPlatform.android, TargetPlatform.linux]) {
+        debugDefaultTargetPlatformOverride = platform;
+        final desktop = platform == TargetPlatform.linux;
+        expect(
+          gemma.downloadBytesFor(platform),
+          desktop ? 4919541760 : 4405655031,
+        );
+        expect(gemma.sizeLabel, desktop ? '4.9 GB' : '4.4 GB');
+        expect(gemma.accessPageUrl, gemma.url.split('/resolve/').first);
+      }
+    },
+  );
+
+  test('the larger Qwen download is pinned and respects device capacity', () {
+    final model = downloadableAiModels.singleWhere(
+      (m) => m.id == 'qwen3_4b_int4',
+    );
+    expect(model.mobileUrl, isNot(contains('/resolve/main/')));
+    expect(model.needsHuggingFaceToken, isFalse);
+    expect(capacity.blockingReason(model), isNull);
+    expect(
+      const DeviceCapacity(
+        platform: TargetPlatform.android,
+        ramMb: 4000,
+      ).blockingReason(model),
+      contains('RAM'),
+    );
+    expect(model.fileType, ModelFileType.litertlm);
+    const iphone = DeviceCapacity(
+      platform: TargetPlatform.iOS,
+      ramMb: 8192,
+      freeStorageBytes: 8000000000,
+    );
+    expect(iphone.blockingReason(model), isNull);
+    const simulator = DeviceCapacity(
+      platform: TargetPlatform.iOS,
+      supportedArchitecture: false,
+    );
+    expect(simulator.blockingReason(model), isNotNull);
+  });
+
+  testWidgets('iOS settings can select and activate the larger Qwen model', (
+    tester,
+  ) async {
+    const phone = DeviceCapacity(
+      platform: TargetPlatform.iOS,
+      ramMb: 8192,
+      freeStorageBytes: 8000000000,
+    );
+    final manager = ModelDownloadManager(
+      capacityLoader: () async => phone,
+      installer: (model, cancellation, progress, token) async {
+        expect(model.fileType, ModelFileType.litertlm);
+        expect(model.url, endsWith('qwen3_4b_mixed_int4.litertlm'));
+      },
+      validator: (model) async => expect(model.id, 'qwen3_4b_int4'),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(downloadManager: manager, deviceCapacity: phone),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final picker = find.byType(DropdownButton<DownloadableAiModel>);
+    await tester.scrollUntilVisible(
+      picker.hitTestable(),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Qwen3 4B').last);
+    await tester.pumpAndSettle();
+    final button = find.byKey(const ValueKey('download-recommended-ai-model'));
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(manager.phase, ModelDownloadPhase.ready);
+    expect((await LocalAiRuntimeSettings.load()).deviceModelName, 'Qwen3 4B');
+    await tester.pumpWidget(const SizedBox());
+    manager.dispose();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   test('Qwen3 uses its documented short-response protocol', () {
     expect(

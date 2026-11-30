@@ -85,8 +85,8 @@ class DeviceCapacity {
     }
     // Leave room for temporary installation files and the rest of the app.
     if (freeStorageBytes != null &&
-        freeStorageBytes! < model.downloadBytes * 2) {
-      return 'Free about ${(model.downloadBytes * 2 / 1e9).toStringAsFixed(1)} GB of storage before downloading.';
+        freeStorageBytes! < model.downloadBytesFor(platform) * 2) {
+      return 'Free about ${(model.downloadBytesFor(platform) * 2 / 1e9).toStringAsFixed(1)} GB of storage before downloading.';
     }
     return null;
   }
@@ -106,7 +106,10 @@ class DeviceCapacity {
         if (m.id == 'qwen25_1_5b_instruct') return m;
       }
     }
-    candidates.sort((a, b) => a.downloadBytes.compareTo(b.downloadBytes));
+    candidates.sort(
+      (a, b) =>
+          a.downloadBytesFor(platform).compareTo(b.downloadBytesFor(platform)),
+    );
     return candidates.first;
   }
 
@@ -114,7 +117,7 @@ class DeviceCapacity {
     final blocked = blockingReason(model);
     if (blocked != null) return blocked;
     if (ramMb == null || ramMb! <= 0) {
-      return 'Memory could not be checked. Allow at least ${(model.minimumRamMb / 1000).toStringAsFixed(0)} GB RAM and ${(model.downloadBytes * 2 / 1e9).toStringAsFixed(1)} GB free storage.';
+      return 'Memory could not be checked. Allow at least ${(model.minimumRamMb / 1000).toStringAsFixed(0)} GB RAM and ${(model.downloadBytesFor(platform) * 2 / 1e9).toStringAsFixed(1)} GB free storage.';
     }
     final prefix = recommended?.id == model.id
         ? 'Suggested for this device'

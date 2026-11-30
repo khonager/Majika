@@ -456,6 +456,7 @@ int resolveAiContextWindowTokens({
       normalized.contains('gemma3n') ||
       normalized.contains('qwen3:4b') ||
       normalized.contains('qwen3:8b') ||
+      normalized.contains('qwen3:14b') ||
       normalized.contains('gemma3:4b') ||
       normalized.contains('gemma3:12b')) {
     return 32768;
