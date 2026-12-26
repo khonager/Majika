@@ -1,5 +1,10 @@
 platform :ios, '16.0'
 
+# cloud_firestore 6.4.1 uses the collection initializers from Firebase 12.13.
+# Remove this pin when moving to cloud_firestore >= 6.5.0 (flutterfire#18332),
+# which supplies the forceIndex argument required by Firebase 12.14.
+$FirebaseSDKVersion = '12.13.0'
+
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
 project 'Runner', {
