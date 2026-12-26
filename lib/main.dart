@@ -1,8 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_gemma/flutter_gemma.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:majika/core/firebase/firebase_bootstrap.dart';
 import 'package:majika/core/app_startup.dart';
 import 'package:majika/core/ai/model_download_manager.dart';
@@ -11,6 +12,10 @@ import 'package:majika/ui/home/home_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    final license = await rootBundle.loadString('assets/fonts/OFL.txt');
+    yield LicenseEntryWithLineBreaks(const ['Outfit'], license);
+  });
   final initialization = initializeOptionalServices([
     () async {
       await FirebaseBootstrap.initialize();
@@ -49,7 +54,7 @@ class MajikaApp extends StatelessWidget {
           secondary: Color(0xFF89D6B3),
           surface: Color(0xFF171A20),
         ),
-        textTheme: GoogleFonts.outfitTextTheme(ThemeData.dark().textTheme),
+        fontFamily: 'Outfit',
         useMaterial3: true,
       ),
       home: FutureBuilder<void>(

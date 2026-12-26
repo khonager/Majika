@@ -2,9 +2,63 @@
 
 Majika is a local-first Flutter prototype for building taste profiles from the services a person already uses, then recommending new things to watch, read, play, or listen to. The long-term idea is to connect services such as AniList, Spotify, Steam, movie/TV libraries, and reading apps, normalize their signals, and let local AI plus recommendation systems explain what the user might enjoy next.
 
-Majika currently supports AniList public username imports and Steam public libraries, with recommendations, optional AI search, and a device-local saved list. Steam imports require a signed-in Majika account and the Firebase Steam backend; AniList and rules-only recommendations do not require AI setup.
+Majika supports offline cross-media lists, AniList public username imports and Steam public libraries, with recommendations, optional AI search, and a device-local saved list. Steam imports require a signed-in Majika account and the Firebase Steam backend; AniList and rules-only recommendations do not require AI setup.
 
-## Everyday use
+## Offline picks
+
+Open **Offline picks** on Home or use the mosaic icon in the rail or dock. To
+explore first, **Try a sample** opens fictional titles in memory. Exit the sample
+to discard the changes.
+
+1. Choose **Add title**, select Game, Film, TV, Anime, Manga or Book and enter one
+   or more tags. Rate it from 1 to 5. A 3 is neutral.
+2. Add other titles you might try. Leave the stars empty to queue them in **Up next**.
+   Reuse tags across media. Only your own queued titles are candidates.
+3. **Why this pick?** shows the score by tag, including the titles, media and
+   personal ratings behind each contribution. **Tune tags** adjusts a tag by
+   −2 to +2 points. Filtering the results by medium keeps evidence from all media.
+4. Rate a pick to move it to **Rated** and update the order. Edit a rating, clear
+   it to return the title to **Up next**, or remove the title in the editor.
+
+### Import your own CSV
+
+Choose **Import CSV** and paste the header and rows. This example is fictional.
+
+```csv
+title,medium,rating,tags
+The Paper Observatory,Game,5,mystery|exploration
+Morning at Pier Six,Anime,4,quiet|found family
+Cinder Circuit,Film,1,combat|racing
+"A Map, After Dark",Book,,exploration|mystery|quiet
+The Lantern Station,TV,,mystery|found family
+Letters from a Tidemill,Manga,,quiet|friendship
+```
+
+All four headers are required in any order. Quote fields containing commas and
+double any embedded quotes. Separate tags with `|`. Use whole ratings from 1 to 5
+or leave blank. Matching ignores capitalization and repeated whitespace. You
+can keep a film and a book with the same title. A duplicate within one medium
+or any invalid line cancels the entire import, leaving the paste available to
+correct. The list holds 500 titles. Each paste can contain up to 262,144 UTF-16
+code units. Titles allow 160 units and each of 1–16 distinct tags allows 40.
+
+### How scores work
+
+For each shared tag, subtract 3 from its average rating, round to a tenth and
+add any manual adjustment. Sum the contributions across the candidate's distinct
+tags. For the book above, exploration and mystery each add 2 points from the
+game, and quiet adds 1 from the anime. The result is +5 points. Unknown tags
+start at zero. Shared dislikes can subtract points. Equal scores sort by title
+then medium, including a new list with no ratings or adjustments.
+
+Offline picks has its own versioned device preference, `offline.shelf.v1`.
+Existing AniList and Steam imports, Saved and Hidden stay separate. The offline
+screen never submits titles to a service, AI provider or search engine. It does
+not need an account or a model download. Majika still supports its existing
+optional connected features. Device storage is local app data, with no built-in
+sync or encryption for these records. Removing the app can remove them.
+
+## Connected services
 
 1. Connect AniList with a public username, or connect a public Steam profile after signing in from Profile.
 2. Browse recommendations or search for a mood, tag, or format. On phones, expand **Filters** for more controls.
@@ -216,7 +270,7 @@ reliability for niche factual questions.
 - Saved picks and imported library caches are not synchronized across devices.
 - Steam requires a configured Firebase backend and public game details. See [Firebase setup](docs/firebase_setup.md).
 - Local model execution is currently used for search interpretation and top-pick selection. Profile summaries and broader recommendation explanations still fall back if inference is unavailable or fails.
-- Spotify and movies/TV are not implemented; unfinished service buttons are not shown in navigation.
+- Spotify and remote film, TV and book connectors are not implemented. Offline picks supports personal film, TV and book entries.
 - Recommendation scoring is deterministic and intentionally simple while the product loop is being proven.
 
 ## Roadmap

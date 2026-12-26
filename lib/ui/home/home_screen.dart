@@ -20,6 +20,7 @@ import 'package:majika/core/services/steam_service.dart';
 import 'package:majika/core/storage/local_profile_store.dart';
 import 'package:majika/ui/settings/settings_screen.dart';
 import 'package:majika/ui/profile/profile_screen.dart';
+import 'package:majika/ui/offline/offline_screen.dart';
 import 'package:majika/ui/shared/app_feedback.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:majika/core/storage/media_library.dart';
@@ -2572,6 +2573,24 @@ class _HomeContentShell extends StatelessWidget {
                         ),
                       if (imported.isEmpty)
                         SliverToBoxAdapter(
+                          child: _GlassCard(
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(
+                                Icons.auto_awesome_mosaic_rounded,
+                                color: Theme.of(context).colorScheme.secondary,
+                              ),
+                              title: const Text('Offline picks'),
+                              subtitle: const Text(
+                                'Rate games, films, TV, anime, manga and books. No account needed.',
+                              ),
+                              trailing: const Icon(Icons.arrow_forward_rounded),
+                              onTap: () => OfflineScreen.open(context),
+                            ),
+                          ),
+                        ),
+                      if (imported.isEmpty)
+                        SliverToBoxAdapter(
                           child: Padding(
                             padding: readableInset.add(
                               const EdgeInsets.only(top: 14),
@@ -4731,6 +4750,11 @@ class _MobileLiquidRail extends StatelessWidget {
               onTap: () => onServiceTap(service),
             ),
           _LiquidRailButton(
+            icon: Icons.auto_awesome_mosaic_outlined,
+            label: 'Offline picks',
+            onTap: () => OfflineScreen.open(context),
+          ),
+          _LiquidRailButton(
             icon: Icons.bookmark_border_rounded,
             label: 'Saved',
             onTap: onSavedTap,
@@ -4763,7 +4787,7 @@ class _MobileLiquidRail extends StatelessWidget {
       width: 58,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          const compactRailHeight = 372.0;
+          final compactRailHeight = 58.0 + 54 * (services.length + 5);
           if (constraints.maxHeight < compactRailHeight) {
             return SingleChildScrollView(
               child: Column(
@@ -4945,6 +4969,11 @@ class _ServiceDock extends StatelessWidget {
           onTap: () => onServiceTap(service),
         ),
       _DockButton(
+        icon: Icons.auto_awesome_mosaic_outlined,
+        label: 'Offline picks',
+        onTap: () => OfflineScreen.open(context),
+      ),
+      _DockButton(
         icon: Icons.bookmark_border_rounded,
         label: 'Saved',
         onTap: onSavedTap,
@@ -5057,7 +5086,7 @@ class _GlassCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(26),
             border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
           ),
-          child: child,
+          child: Material(type: MaterialType.transparency, child: child),
         ),
       ),
     );
