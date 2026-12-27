@@ -59,6 +59,19 @@ jobs:
           $lockHash = (Get-FileHash pubspec.lock -Algorithm SHA256).Hash.ToLowerInvariant()
           "RESOLVED_LOCK_SHA=$lockHash" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           git diff -- pubspec.lock
+          # flutter_gemma 0.12.6 uses legacy Windows PowerShell, whose
+          # .NET Framework ZIP overwrite overload is missing on this runner.
+          # Switch only its three CMake shell invocations to PS7 in the
+          # ephemeral package cache; guard exact original and patched bytes.
+          $gemmaCmake = Join-Path $env:PUB_CACHE 'hosted/pub.dev/flutter_gemma-0.12.6/windows/CMakeLists.txt'
+          $gemmaBefore = (Get-FileHash $gemmaCmake -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($gemmaBefore -ne '11c1c76620a7d5f448af1b694b07c398c8663fddbd715ed42fe278f1bebf430f') { throw 'Unexpected flutter_gemma build script' }
+          $cmakeText = [System.IO.File]::ReadAllText($gemmaCmake)
+          if ([regex]::Matches($cmakeText,'COMMAND powershell -NoProfile').Count -ne 3) { throw 'Unexpected shell invocation count' }
+          [System.IO.File]::WriteAllText($gemmaCmake,$cmakeText.Replace('COMMAND powershell -NoProfile','COMMAND pwsh -NoProfile'),[System.Text.UTF8Encoding]::new($false))
+          $gemmaAfter = (Get-FileHash $gemmaCmake -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($gemmaAfter -ne '64e7d83824e885ea6fc618c6d3b2e36607ae46cf4e63f2122bdc4aa55dff3600') { throw 'Unexpected compatibility patch hash' }
+          Write-Host "flutter_gemma exact CMake compatibility patch: $gemmaBefore -> $gemmaAfter"
           flutter build windows --release --no-pub --dart-define=IS_DEV=true --build-name=1.0.0 --build-number=$env:DEV_BUILD
           if ($LASTEXITCODE -ne 0) { throw 'Windows compilation failed' }
       - name: Package complete unsigned x64 bundle
@@ -69,6 +82,9 @@ jobs:
           if (-not (Test-Path "$bundle/majika.exe" -PathType Leaf)) { throw 'Missing executable' }
           if (-not (Test-Path "$bundle/flutter_windows.dll" -PathType Leaf)) { throw 'Missing Flutter engine' }
           if (-not (Test-Path "$bundle/data/flutter_assets" -PathType Container)) { throw 'Missing Flutter assets' }
+          foreach ($runtime in @('jre/bin/java.exe','data/litertlm-server.jar','litertlm/litertlm_jni.dll')) {
+            if (-not (Test-Path "$bundle/$runtime" -PathType Leaf)) { throw "Missing local AI runtime: $runtime" }
+          }
           $exe = Get-Item "$bundle/majika.exe"
           $reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead($exe.FullName))
           try {
@@ -129,6 +145,8 @@ jobs:
             'Flutter: 3.50.4 (matches existing development build recipe); normal pub get'
             "Resolved package lock SHA-256: $env:RESOLVED_LOCK_SHA"
             'Windows native launch smoke: extracted bundle opened and remained alive for 8 seconds on the CI runner.'
+            'Local AI runtime files are bundled; model inference was not exercised in this smoke test.'
+            'Build-only compatibility: flutter_gemma 0.12.6 CMake uses PowerShell 7 instead of legacy Windows PowerShell; package and app runtime source otherwise unchanged.'
             'Not a full Windows feature test or a device performance certification.'
             ''
             "Asset: $env:ZIP_NAME"
