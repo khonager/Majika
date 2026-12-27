@@ -93,7 +93,7 @@ jobs:
             $reader.BaseStream.Position = $reader.ReadInt32()
             if ($reader.ReadUInt32() -ne 0x00004550 -or $reader.ReadUInt16() -ne 0x8664) { throw 'Not Windows x64 PE' }
           } finally { $reader.Dispose() }
-          if ($exe.VersionInfo.FileVersion -notmatch '1\.0\.0\.81') { throw "Unexpected Windows development build version: $($exe.VersionInfo.FileVersion)" }
+          if ($exe.VersionInfo.FileVersion -notmatch '^1\.0\.0(?:\+|\.)81$') { throw "Unexpected Windows development build version: $($exe.VersionInfo.FileVersion)" }
           Compress-Archive -Path "$bundle/*" -DestinationPath $env:ZIP_NAME
           if (-not (Test-Path $env:ZIP_NAME -PathType Leaf)) { throw 'ZIP missing' }
       - name: Launch actual extracted bundle in Windows runner
