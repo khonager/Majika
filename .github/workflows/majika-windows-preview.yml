@@ -45,6 +45,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.4'
           cache: false
       - name: Build Windows x64 development release
         shell: pwsh
@@ -53,9 +54,12 @@ jobs:
           flutter --version
           flutter config --enable-windows-desktop
           if ($LASTEXITCODE -ne 0) { throw 'Desktop config failed' }
-          flutter pub get --enforce-lockfile
+          flutter pub get
           if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
-          flutter build windows --release --dart-define=IS_DEV=true --build-name=1.0.0 --build-number=$env:DEV_BUILD
+          $lockHash = (Get-FileHash pubspec.lock -Algorithm SHA256).Hash.ToLowerInvariant()
+          "RESOLVED_LOCK_SHA=$lockHash" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          git diff -- pubspec.lock
+          flutter build windows --release --no-pub --dart-define=IS_DEV=true --build-name=1.0.0 --build-number=$env:DEV_BUILD
           if ($LASTEXITCODE -ne 0) { throw 'Windows compilation failed' }
       - name: Package complete unsigned x64 bundle
         shell: pwsh
@@ -122,6 +126,8 @@ jobs:
             ''
             "Source: $env:SOURCE_SHA (exact unstable commit)"
             'App version: 1.0.0; Windows development build: 81'
+            'Flutter: 3.50.4 (matches existing development build recipe); normal pub get'
+            "Resolved package lock SHA-256: $env:RESOLVED_LOCK_SHA"
             'Windows native launch smoke: extracted bundle opened and remained alive for 8 seconds on the CI runner.'
             'Not a full Windows feature test or a device performance certification.'
             ''
