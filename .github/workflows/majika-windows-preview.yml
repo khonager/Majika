@@ -1,0 +1,141 @@
+name: Majika isolated Windows development preview
+
+on:
+  push:
+    branches: ['verify/majika-windows-ca05af1']
+    paths: ['.github/workflows/majika-windows-preview.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: majika-windows-ca05af1
+  cancel-in-progress: false
+
+env:
+  SOURCE_SHA: ca05af1e2699d28e28c8444486b93f4c3bbea47c
+  DEV_TAG: v1.0.0-dev.81
+  DEV_BUILD: '81'
+  ZIP_NAME: Majika-1.0.0-dev.81-Windows-x86_64.zip
+
+jobs:
+  windows:
+    if: github.repository == 'khonager/Majika' && github.ref == 'refs/heads/verify/majika-windows-ca05af1'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout exact unstable source
+        uses: actions/checkout@v4
+        with:
+          ref: ca05af1e2699d28e28c8444486b93f4c3bbea47c
+          persist-credentials: false
+      - name: Verify source and current unstable head
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -ne $env:SOURCE_SHA) { throw 'Wrong checkout' }
+          $head = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/heads/unstable" --jq .object.sha
+          if ($LASTEXITCODE -ne 0 -or $head.Trim() -ne $env:SOURCE_SHA) { throw 'Unstable changed' }
+          if (-not (Select-String -Path pubspec.yaml -Pattern '^version: 1\.0\.0\+1$' -Quiet)) { throw 'Unexpected source app version' }
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: false
+      - name: Build Windows x64 development release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          flutter --version
+          flutter config --enable-windows-desktop
+          if ($LASTEXITCODE -ne 0) { throw 'Desktop config failed' }
+          flutter pub get --enforce-lockfile
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+          flutter build windows --release --dart-define=IS_DEV=true --build-name=1.0.0 --build-number=$env:DEV_BUILD
+          if ($LASTEXITCODE -ne 0) { throw 'Windows compilation failed' }
+      - name: Package complete unsigned x64 bundle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bundle = Join-Path $PWD 'build/windows/x64/runner/Release'
+          if (-not (Test-Path "$bundle/majika.exe" -PathType Leaf)) { throw 'Missing executable' }
+          if (-not (Test-Path "$bundle/flutter_windows.dll" -PathType Leaf)) { throw 'Missing Flutter engine' }
+          if (-not (Test-Path "$bundle/data/flutter_assets" -PathType Container)) { throw 'Missing Flutter assets' }
+          $exe = Get-Item "$bundle/majika.exe"
+          $reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead($exe.FullName))
+          try {
+            if ($reader.ReadUInt16() -ne 0x5A4D) { throw 'Not an executable' }
+            $reader.BaseStream.Position = 0x3c
+            $reader.BaseStream.Position = $reader.ReadInt32()
+            if ($reader.ReadUInt32() -ne 0x00004550 -or $reader.ReadUInt16() -ne 0x8664) { throw 'Not Windows x64 PE' }
+          } finally { $reader.Dispose() }
+          if ($exe.VersionInfo.FileVersion -notmatch '1\.0\.0\.81') { throw "Unexpected Windows development build version: $($exe.VersionInfo.FileVersion)" }
+          Compress-Archive -Path "$bundle/*" -DestinationPath $env:ZIP_NAME
+          if (-not (Test-Path $env:ZIP_NAME -PathType Leaf)) { throw 'ZIP missing' }
+      - name: Launch actual extracted bundle in Windows runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $smoke = Join-Path $env:RUNNER_TEMP 'majika-preview-smoke'
+          Expand-Archive -Path $env:ZIP_NAME -DestinationPath $smoke
+          $app = $null
+          try {
+            $app = Start-Process -FilePath "$smoke/majika.exe" -WorkingDirectory $smoke -PassThru
+            $deadline = (Get-Date).AddSeconds(45)
+            $window = $false
+            while ((Get-Date) -lt $deadline) {
+              Start-Sleep -Seconds 1
+              $app.Refresh()
+              if ($app.HasExited) { throw "Native app exited early: $($app.ExitCode)" }
+              if ($app.MainWindowHandle -ne [IntPtr]::Zero) { $window = $true; break }
+            }
+            if (-not $window) { throw 'No native window appeared on the runner' }
+            Start-Sleep -Seconds 8
+            $app.Refresh()
+            if ($app.HasExited -or $app.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Native app window did not remain open' }
+            Write-Host "WINDOWS NATIVE LAUNCH PASS: process $($app.Id), visual window alive for 8 seconds; no account or cloud data used"
+          } finally {
+            if ($null -ne $app -and -not $app.HasExited) {
+              [void]$app.CloseMainWindow()
+              if (-not $app.WaitForExit(7000)) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }
+            }
+          }
+      - name: Publish only this immutable Windows development preview
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/heads/unstable" --jq .object.sha
+          if ($LASTEXITCODE -ne 0 -or $head.Trim() -ne $env:SOURCE_SHA) { throw 'Unstable changed; not publishing stale build' }
+          $existing = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$env:DEV_TAG" 2>&1
+          if ($LASTEXITCODE -eq 0) { throw 'Immutable tag already exists; refusing overwrite' }
+          if (($existing | Out-String) -notmatch 'HTTP 404') { throw 'Could not verify tag absence' }
+          $digest = (Get-FileHash $env:ZIP_NAME -Algorithm SHA256).Hash.ToLowerInvariant()
+          $bytes = (Get-Item $env:ZIP_NAME).Length
+          @(
+            'Windows x64 development preview (unsigned). Extract the entire ZIP before launching.'
+            ''
+            "Source: $env:SOURCE_SHA (exact unstable commit)"
+            'App version: 1.0.0; Windows development build: 81'
+            'Windows native launch smoke: extracted bundle opened and remained alive for 8 seconds on the CI runner.'
+            'Not a full Windows feature test or a device performance certification.'
+            ''
+            "Asset: $env:ZIP_NAME"
+            "Size: $bytes bytes"
+            "SHA-256: $digest"
+            "Build: https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          ) | Set-Content -Path release-notes.txt -Encoding UTF8
+          gh release create $env:DEV_TAG $env:ZIP_NAME --repo $env:GITHUB_REPOSITORY --target $env:SOURCE_SHA --prerelease --latest=false --title 'Majika 1.0.0-dev.81 Windows x64' --notes-file release-notes.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Immutable release creation failed' }
+          $tag = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$env:DEV_TAG" --jq .object.sha
+          if ($LASTEXITCODE -ne 0 -or $tag.Trim() -ne $env:SOURCE_SHA) { throw 'Release tag SHA mismatch' }
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:DEV_TAG" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $release.prerelease -or $release.draft -or $release.target_commitish -ne $env:SOURCE_SHA) { throw 'Release metadata mismatch' }
+          $assets = @($release.assets | Where-Object { $_.name -eq $env:ZIP_NAME })
+          if ($assets.Count -ne 1 -or $assets[0].size -ne $bytes -or $assets[0].digest -ne "sha256:$digest") { throw 'Published asset size or digest mismatch' }
+          Write-Host "VERIFIED WINDOWS RELEASE: $($release.html_url) / id $($assets[0].id) / $bytes B / sha256:$digest"
