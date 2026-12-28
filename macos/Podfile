@@ -1,5 +1,8 @@
 platform :osx, '13.0'
 
+# Match ios/Podfile for cloud_firestore 6.4.1 (pre-forceIndex initializers).
+$FirebaseSDKVersion = '12.13.0'
+
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
