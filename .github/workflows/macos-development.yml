@@ -16,9 +16,9 @@ concurrency:
 jobs:
   build:
     if: github.ref == 'refs/heads/macos-development'
-    runs-on: xcode-27
+    runs-on: macos-15-intel
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 55
     outputs:
       version: ${{ steps.source.outputs.version }}
@@ -58,11 +58,11 @@ jobs:
           flutter pub get
           flutter test --no-pub test/app_startup_test.dart
 
-      - name: Build native Apple silicon preview
+      - name: Build native universal Mac preview
         run: |
           set -euo pipefail
-          echo 'ARCHS = arm64' > "$RUNNER_TEMP/arm64.xcconfig"
-          echo 'ONLY_ACTIVE_ARCH = YES' >> "$RUNNER_TEMP/arm64.xcconfig"
+          echo 'ARCHS = arm64 x86_64' > "$RUNNER_TEMP/arm64.xcconfig"
+          echo 'ONLY_ACTIVE_ARCH = NO' >> "$RUNNER_TEMP/arm64.xcconfig"
           export XCODE_XCCONFIG_FILE="$RUNNER_TEMP/arm64.xcconfig"
           flutter build macos --release --no-pub --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=IS_DEV=true
       - name: Verify sandbox, sign locally and launch the unpacked release
@@ -81,10 +81,15 @@ jobs:
           done
           codesign -dv "$app" 2>&1 | grep -F 'Signature=adhoc'
           arch=$(lipo -archs "$app/Contents/MacOS/$exe")
-          test "$arch" = arm64
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/$exe"
+          while IFS= read -r -d '' file; do
+            if file -b "$file" | grep 'Mach-O' >/dev/null; then
+              lipo -verify_arch arm64 x86_64 "$file" || { echo "Incomplete architecture in $file"; exit 1; }
+            fi
+          done < <(find "$app/Contents/Frameworks" -type f -print0)
           echo "Architecture $arch"
           mkdir dist
-          zip="Majika-$BUILD_NAME-dev.$BUILD_NUMBER-macOS-arm64.zip"
+          zip="Majika-$BUILD_NAME-dev.$BUILD_NUMBER-macOS-universal.zip"
           ditto -c -k --keepParent "$app" "dist/$zip"
           ditto -x -k "dist/$zip" "$RUNNER_TEMP/smoke"
           copy="$RUNNER_TEMP/smoke/majika.app"
@@ -127,10 +132,10 @@ jobs:
           BASE: ${{ needs.build.outputs.base }}
         run: |
           set -euo pipefail
-          zip="Majika-$VERSION-macOS-arm64.zip"
+          zip="Majika-$VERSION-macOS-universal.zip"
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/unstable" --jq .sha)" = "$BASE"
           sha256sum -c "$zip.sha256"
           gh release create "v$VERSION-macos.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT" "$zip" "$zip.sha256" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "Majika $VERSION · macOS preview (Apple silicon)" \
-            --notes "Development build from $BASE plus Mac compatibility changes at $GITHUB_SHA. Apple silicon, macOS 13+. Ad hoc signed only. No Developer ID signature or Apple notarization. Gatekeeper may block launch. The unpacked package rendered its first Flutter frame in CI. Model downloads, inference and online account features require device testing."
+            --title "Majika $VERSION · macOS preview (Universal)" \
+            --notes "Development build from $BASE plus Mac compatibility changes at $GITHUB_SHA. Intel and Apple silicon, macOS 13+. Ad hoc signed only. No Developer ID signature or Apple notarization. Gatekeeper may block launch. The unpacked package rendered its first Flutter frame on Intel in CI. Both Mach-O slices verified. Apple silicon launch untested. Model downloads, inference and online account features require device testing."
