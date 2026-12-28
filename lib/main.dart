@@ -1,3 +1,4 @@
+import 'dart:io' as macHost;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -32,6 +33,13 @@ void main() {
           debugPrint('Model recovery unavailable: ${error.runtimeType}');
         }),
   );
+  if (const bool.fromEnvironment('IS_DEV') && const bool.fromEnvironment('dart.library.io') &&
+      macHost.Platform.isMacOS &&
+      macHost.Platform.environment['MACOS_CI_FIRST_FRAME'] == '1') {
+    WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
+      macHost.stdout.writeln('MACOS_FIRST_FRAME_OK');
+    });
+  }
   runApp(MajikaApp(initialization: initialization));
 }
 
