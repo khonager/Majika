@@ -16,9 +16,9 @@ concurrency:
 jobs:
   build:
     if: github.ref == 'refs/heads/macos-development'
-    runs-on: macos-15
+    runs-on: xcode-27
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
     timeout-minutes: 55
     outputs:
       version: ${{ steps.source.outputs.version }}
