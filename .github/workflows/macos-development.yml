@@ -46,6 +46,7 @@ jobs:
           echo "BUILD_NUMBER=$number" >> "$GITHUB_ENV"
           echo "Building Majika $name-dev.$number ($base) on $(uname -m)"
           xcodebuild -version
+          lipo /bin/ls -verify_arch "$(uname -m)"
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.41.9'
@@ -81,10 +82,11 @@ jobs:
           done
           codesign -dv "$app" 2>&1 | grep -F 'Signature=adhoc'
           arch=$(lipo -archs "$app/Contents/MacOS/$exe")
-          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/$exe"
+          echo "Checking main executable: $arch"
+          lipo "$app/Contents/MacOS/$exe" -verify_arch arm64 x86_64
           while IFS= read -r -d '' file; do
             if file -b "$file" | grep 'Mach-O' >/dev/null; then
-              lipo -verify_arch arm64 x86_64 "$file" || { echo "Incomplete architecture in $file"; exit 1; }
+              lipo "$file" -verify_arch arm64 x86_64 || { echo "Incomplete architecture in $file"; exit 1; }
             fi
           done < <(find "$app/Contents/Frameworks" -type f -print0)
           echo "Architecture $arch"
