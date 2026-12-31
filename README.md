@@ -4,6 +4,14 @@ Majika is a local-first Flutter prototype for building taste profiles from the s
 
 The current first working slice is intentionally narrow: AniList public username import, local profile generation, local-AI-assisted recommendations when a model is configured, deterministic fallback behavior when it is not, and a redesigned glass UI based on the sketch in this session.
 
+## Screenshots
+
+The development Offline picks flow using the built-in fictional sample, without personal account data.
+
+<img src="docs/screenshots/majika-offline-picks.webp" alt="Majika development: offline recommendations and explanations with fictional sample titles" width="360">
+
+*Majika development: offline recommendations and explanations with fictional sample titles.*
+
 ## Current Scope
 
 - **First service:** AniList.
