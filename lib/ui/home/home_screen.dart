@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:majika/ui/home/pick_tools.dart';
 import 'dart:math';
 import 'dart:ui';
 
@@ -13,6 +14,7 @@ import 'package:majika/core/models/recommendation_query.dart';
 import 'package:majika/core/models/taste_profile.dart';
 import 'package:majika/core/models/user_taste_signals.dart';
 import 'package:majika/core/recommendations/taste_engine.dart';
+import 'package:majika/core/recommendations/pick_comparison.dart';
 import 'package:majika/core/services/anilist_service.dart';
 import 'package:majika/core/services/firebase_steam_backend.dart';
 import 'package:majika/core/services/media_service.dart';
@@ -223,10 +225,36 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() {});
   }
 
+  // Resolve evidence on demand, including for cards beyond the gateway limit.
+  Recommendation _explainCard(Recommendation pick) {
+    final home = _activeSurface == _ActiveSurface.home;
+    final workspace = _activeWorkspace;
+    final visible = _visibleRecommendations(
+      home ? _homeRecommendations : workspace.recommendations,
+    );
+    final first = visible.isNotEmpty && visible.first.item.id == pick.item.id;
+    final comparison = PickComparison(
+      first ? visible.take(2).toList() : [pick],
+      home
+          ? [for (final w in _importedWorkspaces) w.profile!]
+          : [if (workspace.profile != null) workspace.profile!],
+      home ? _homeQuery : workspace.query,
+      saved: _library.saved,
+      hidden: _library.hidden,
+    );
+    if (comparison.options.isEmpty ||
+        comparison.options.first.pick.item.id != pick.item.id) {
+      return pick;
+    }
+    final detail = comparison.explain().first.reason;
+    return pick.copyWith(reason: '${pick.reason}\n\n$detail');
+  }
+
   List<Recommendation> _visibleRecommendations(List<Recommendation> items) =>
       items.where((pick) => !_library.isHidden(pick.item)).toList();
 
   Future<void> _openSaved() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final allowExplicitContent = await _allowsExplicitContent();
     if (!mounted) return;
     await Navigator.push(
@@ -375,6 +403,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _selectService(MediaService service) {
+    FocusManager.instance.primaryFocus?.unfocus();
     _activeWorkspace.userNameDraft = _userNameController.text.trim();
     setState(() {
       _mediaService = service;
@@ -387,6 +416,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _selectHome() {
+    FocusManager.instance.primaryFocus?.unfocus();
     _activeWorkspace.userNameDraft = _userNameController.text.trim();
     setState(() => _activeSurface = _ActiveSurface.home);
   }
@@ -1364,6 +1394,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openSettings() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => const SettingsScreen()),
@@ -1393,6 +1424,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openProfile() {
+    FocusManager.instance.primaryFocus?.unfocus();
     Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => const ProfileScreen()),
@@ -2271,8 +2303,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return MediaLibraryScope(
+      explain: _explainCard,
       library: _library,
       child: Scaffold(
+        resizeToAvoidBottomInset: false,
         body: _isRestoring
             ? const Center(
                 child: CircularProgressIndicator(
@@ -2559,6 +2593,14 @@ class _HomeContentShell extends StatelessWidget {
                             ),
                           ),
                         ),
+                      if (!isRefreshing && recommendations.isNotEmpty)
+                        SliverToBoxAdapter(
+                          child: PickTools(
+                            picks: recommendations,
+                            profiles: [for (final w in imported) w.profile!],
+                            query: query,
+                          ),
+                        ),
                       if (error != null)
                         SliverToBoxAdapter(
                           child: Padding(
@@ -2650,7 +2692,11 @@ class _HomeContentShell extends StatelessWidget {
                             readableInset: readableInset,
                           ),
                       ],
-                      const SliverToBoxAdapter(child: SizedBox(height: 96)),
+                      SliverToBoxAdapter(
+                        child: SizedBox(
+                          height: 96 + MediaQuery.viewInsetsOf(context).bottom,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -2758,6 +2804,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
   }
 
   void _submit() {
+    FocusManager.instance.primaryFocus?.unfocus();
     final request = _controller.text.trim();
     final requestChanged = request != widget.query.request.trim();
     widget.onQueryChanged(
@@ -3325,6 +3372,9 @@ class _ConnectState extends StatelessWidget {
 
     return Center(
       child: SingleChildScrollView(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
           child: Column(
@@ -3470,6 +3520,12 @@ class _RecommendationState extends StatelessWidget {
                       onCancelSearch: onCancelSearch,
                     ),
                   ),
+                  if (!isRefreshing && recommendations.isNotEmpty)
+                    PickTools(
+                      picks: recommendations,
+                      profiles: [profile],
+                      query: query,
+                    ),
                   if (isRefreshing) ...[
                     const SizedBox(height: 10),
                     Padding(
@@ -3547,7 +3603,11 @@ class _RecommendationState extends StatelessWidget {
                     const SizedBox(height: 10),
                 itemCount: otherPicks.length,
               ),
-            const SliverToBoxAdapter(child: SizedBox(height: 96)),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 96 + MediaQuery.viewInsetsOf(context).bottom,
+              ),
+            ),
           ],
         ),
         Positioned(

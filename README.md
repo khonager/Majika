@@ -4,6 +4,14 @@ Majika is a local-first Flutter prototype for building taste profiles from the s
 
 Majika supports offline cross-media lists, AniList public username imports and Steam public libraries, with recommendations, optional AI search, and a device-local saved list. Steam imports require a signed-in Majika account and the Firebase Steam backend; AniList and rules-only recommendations do not require AI setup.
 
+## Compare picks and Shuffle
+
+Use **Compare picks** under a Home or service search to see the evidence for
+each match and the trade-off with the next choice. **Shuffle** draws a different
+taste match locally when one is available. An optional owner-only OpenAI
+comparison needs [server setup](docs/COMPARE_PICKS.md) and explicit confirmation.
+Never paste an OpenAI key into the app.
+
 ## Offline picks
 
 Open **Offline picks** on Home or use the mosaic icon in the rail or dock. To

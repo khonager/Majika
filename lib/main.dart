@@ -43,7 +43,8 @@ class MajikaApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Majika',
-      builder: (context, child) => ModelDownloadNotice(child: child!),
+      builder: (context, child) =>
+          ModelDownloadNotice(child: _KeyboardReveal(child: child!)),
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
@@ -89,4 +90,74 @@ class MajikaApp extends StatelessWidget {
       ),
     );
   }
+}
+
+// Keep full-height routes even when the host leaves a stale IME inset.
+// Only the active editor scrolls. Never cache keyboard height across routes.
+class _KeyboardReveal extends StatefulWidget {
+  final Widget child;
+  const _KeyboardReveal({required this.child});
+  @override
+  State<_KeyboardReveal> createState() => _KeyboardRevealState();
+}
+
+class _KeyboardRevealState extends State<_KeyboardReveal> {
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_reveal);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_reveal);
+    super.dispose();
+  }
+
+  void _reveal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final field = FocusManager.instance.primaryFocus?.context;
+      if (field == null ||
+          !field.mounted ||
+          ModalRoute.isCurrentOf(field) != true) {
+        return;
+      }
+      if (field.findAncestorWidgetOfExactType<EditableText>() == null ||
+          Scaffold.maybeOf(field)?.widget.resizeToAvoidBottomInset != false) {
+        return;
+      }
+      final box = field.findRenderObject();
+      final view = View.of(context);
+      if (box is! RenderBox ||
+          !box.attached ||
+          !box.hasSize ||
+          view.viewInsets.bottom == 0) {
+        return;
+      }
+      final scroll = Scrollable.maybeOf(field, axis: Axis.vertical)?.position;
+      if (scroll == null || !scroll.hasContentDimensions) return;
+      final limit =
+          (view.physicalSize.height - view.viewInsets.bottom) /
+          view.devicePixelRatio;
+      final overlap =
+          box.localToGlobal(box.size.bottomLeft(Offset.zero)).dy + 16 - limit;
+      if (overlap > 0) {
+        scroll.jumpTo(
+          (scroll.pixels + overlap)
+              .clamp(scroll.minScrollExtent, scroll.maxScrollExtent)
+              .toDouble(),
+        );
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.viewInsetsOf(context).bottom > 0) _reveal();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

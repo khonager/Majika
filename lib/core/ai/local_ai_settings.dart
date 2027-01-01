@@ -252,7 +252,16 @@ class LocalAiRuntimeSettings {
 
   Uri get localChatCompletionsUri => _chatCompletionsUri(endpoint);
 
-  Uri get cloudChatCompletionsUri => _chatCompletionsUri(cloudEndpoint);
+  Uri get cloudChatCompletionsUri {
+    final uri = _chatCompletionsUri(cloudEndpoint);
+    final host = uri.host.toLowerCase().replaceFirst(RegExp(r'\.+$'), '');
+    if (host == 'openai.com' ||
+        host.endsWith('.openai.com') ||
+        looksLikeOpenAiSecret(cloudApiKey)) {
+      throw StateError('Use the owner gateway for OpenAI.');
+    }
+    return uri;
+  }
 
   Uri _chatCompletionsUri(String value) {
     final parsed = Uri.parse(value.trim());
@@ -299,9 +308,7 @@ class LocalAiRuntimeSettings {
         prefs.getString(LocalAiSettingsKeys.cloudModel) != cloudModel) {
       await prefs.setString(LocalAiSettingsKeys.cloudModel, cloudModel);
     }
-    final cloudApiKeys = cloudApiKeysFromJson(
-      prefs.getString(LocalAiSettingsKeys.cloudApiKeys),
-    );
+    final cloudApiKeys = cloudApiKeysFromJson(providerMap(prefs));
     final cloudApiKey = cloudApiKeyForProvider(
       cloudApiKeys,
       cloudProvider,
@@ -398,6 +405,36 @@ String cloudApiKeySlot(String provider) {
   return value.endsWith('_') ? value.substring(0, value.length - 1) : value;
 }
 
+// OpenRouter keys share the first three characters with OpenAI.
+bool looksLikeOpenAiSecret(String value) {
+  final key = value.trim();
+  return key.contains(RegExp(r'(^|[^a-zA-Z0-9])sk-(?!or-v1-)'));
+}
+
+// Do not rewrite an ambiguous legacy provider map. Some unrelated custom
+// providers also issued sk- keys. Preserve the original for owner migration.
+String providerMapKey(SharedPreferences prefs) {
+  const legacy = LocalAiSettingsKeys.cloudApiKeys;
+  const separate = 'settings.otherProviders.v2';
+  if (prefs.containsKey(separate) ||
+      looksLikeOpenAiSecret(prefs.getString(legacy) ?? '')) {
+    return separate;
+  }
+  return legacy;
+}
+
+String? providerMap(SharedPreferences prefs) =>
+    prefs.getString(providerMapKey(prefs)) ??
+    prefs.getString(LocalAiSettingsKeys.cloudApiKeys);
+
+Future<void> rememberProviderKey(SharedPreferences prefs, String value) async {
+  const key = LocalAiSettingsKeys.cloudApiKey;
+  if (!looksLikeOpenAiSecret(prefs.getString(key) ?? '') &&
+      !looksLikeOpenAiSecret(value)) {
+    await prefs.setString(key, value);
+  }
+}
+
 Map<String, String> cloudApiKeysFromJson(String? raw) {
   if (raw == null || raw.trim().isEmpty) return {};
   try {
@@ -405,7 +442,9 @@ Map<String, String> cloudApiKeysFromJson(String? raw) {
     if (decoded is! Map) return {};
     return {
       for (final entry in decoded.entries)
-        if (entry.value != null && entry.value.toString().trim().isNotEmpty)
+        if (entry.value != null &&
+            !looksLikeOpenAiSecret(entry.value.toString()) &&
+            entry.value.toString().trim().isNotEmpty)
           entry.key.toString(): entry.value.toString().trim(),
     };
   } catch (_) {
@@ -416,7 +455,8 @@ Map<String, String> cloudApiKeysFromJson(String? raw) {
 String cloudApiKeysToJson(Map<String, String> keys) {
   return jsonEncode({
     for (final entry in keys.entries)
-      if (entry.value.trim().isNotEmpty) entry.key: entry.value.trim(),
+      if (!looksLikeOpenAiSecret(entry.value) && entry.value.trim().isNotEmpty)
+        entry.key: entry.value.trim(),
   });
 }
 
@@ -426,8 +466,10 @@ String cloudApiKeyForProvider(
   String? legacyApiKey,
 }) {
   final providerKey = keys[cloudApiKeySlot(provider)]?.trim();
-  if (providerKey != null && providerKey.isNotEmpty) return providerKey;
-  return legacyApiKey?.trim() ?? '';
+  final key = providerKey != null && providerKey.isNotEmpty
+      ? providerKey
+      : legacyApiKey?.trim() ?? '';
+  return looksLikeOpenAiSecret(key) ? '' : key;
 }
 
 int resolveAiContextWindowTokens({

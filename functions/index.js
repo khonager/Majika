@@ -92,3 +92,37 @@ async function steamGet(path, query) {
 
   return response.json();
 }
+
+// Deployed separately by the project owner. No key or model from the client.
+const {getFirestore} = require("firebase-admin/firestore");
+const {rank} = require("./ranking");
+const openAiKey = defineSecret("MAJIKA_OPENAI_KEY");
+exports.comparePicks = onCall({
+  region: "us-central1", secrets: [openAiKey], maxInstances: 1,
+  timeoutSeconds: 55, concurrency: 2,
+}, async (request) => {
+  const owner = process.env.MAJIKA_OWNER_UID;
+  if (!owner || request.auth?.uid !== owner) {
+    throw new HttpsError("permission-denied", "Owner sign-in required.");
+  }
+  try {
+    return await rank(request.data, {
+      uid: request.auth.uid, owner, model: process.env.MAJIKA_MODEL,
+      key: openAiKey.value(),
+      reserve: async () => {
+        // This server-only document holds no inputs or results.
+        const db = getFirestore();
+        const doc = db.doc("_usage/comparePicks");
+        await db.runTransaction(async tx => {
+          const previous = (await tx.get(doc)).data();
+          const day = new Date().toISOString().slice(0, 10);
+          const count = previous?.day === day ? previous.count : 0;
+          if (count >= 10) throw new Error("Daily limit");
+          tx.set(doc, {day, count: count + 1});
+        });
+      },
+    });
+  } catch {
+    throw new HttpsError("unavailable", "Comparison unavailable.");
+  }
+});

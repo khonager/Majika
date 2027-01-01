@@ -6,7 +6,9 @@ import 'package:majika/ui/shared/app_feedback.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class MediaLibraryScope extends InheritedNotifier<MediaLibrary> {
+  final Recommendation Function(Recommendation)? explain;
   const MediaLibraryScope({
+    this.explain,
     super.key,
     required MediaLibrary library,
     required super.child,
@@ -124,8 +126,16 @@ class RecommendationActions extends StatelessWidget {
           label: Text(library.isSaved(item) ? 'Saved' : 'Save for later'),
         ),
         TextButton(
-          onPressed: () =>
-              showMediaDetails(context, item, recommendation: recommendation),
+          onPressed: () {
+            final explain = context
+                .getInheritedWidgetOfExactType<MediaLibraryScope>()
+                ?.explain;
+            showMediaDetails(
+              context,
+              item,
+              recommendation: explain?.call(recommendation) ?? recommendation,
+            );
+          },
           child: const Text('Why this pick?'),
         ),
         IconButton(

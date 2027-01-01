@@ -1769,6 +1769,19 @@ void main() {
       'https://openrouter.ai/api/v1',
     );
     expect(prefs.getString(LocalAiSettingsKeys.cloudModel), 'openrouter/free');
+    await tester.enterText(
+      find.byKey(const ValueKey('cloud-ai-api-key')),
+      'sk-proj-synthetic',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      prefs.getString(LocalAiSettingsKeys.cloudApiKey),
+      'openrouter_test_key',
+    );
+    expect(
+      prefs.getString(LocalAiSettingsKeys.cloudApiKeys),
+      isNot(contains('synthetic')),
+    );
     final cloudApiKeys = cloudApiKeysFromJson(
       prefs.getString(LocalAiSettingsKeys.cloudApiKeys),
     );

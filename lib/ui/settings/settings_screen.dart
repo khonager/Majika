@@ -292,7 +292,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _contextWindowController = TextEditingController();
   final _huggingFaceTokenController = TextEditingController();
   Timer? _huggingFaceTokenSyncTimer;
-  Timer? _cloudApiKeySyncTimer;
+
   Map<String, String> _cloudApiKeys = const {};
 
   bool get _hasDownloadedModel =>
@@ -502,9 +502,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
-    final savedCloudApiKeys = cloudApiKeysFromJson(
-      prefs.getString(LocalAiSettingsKeys.cloudApiKeys),
-    );
+    final savedCloudApiKeys = cloudApiKeysFromJson(providerMap(prefs));
 
     final selectedModelId = prefs.getString(
       LocalAiSettingsKeys.selectedModelId,
@@ -595,7 +593,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           prefs.getString(LocalAiSettingsKeys.huggingFaceToken) ?? '';
     });
     _loadProfileHuggingFaceTokenIfNeeded();
-    _loadProfileCloudApiKeysIfNeeded();
+
     unawaited(_refreshServerModels());
   }
 
@@ -631,6 +629,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _saveString(String key, String value) async {
+    if (looksLikeOpenAiSecret(value)) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(key, value);
   }
@@ -821,7 +820,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await _saveString(LocalAiSettingsKeys.cloudAiProvider, preset.provider);
     await _saveString(LocalAiSettingsKeys.cloudEndpoint, preset.endpoint);
     await _saveString(LocalAiSettingsKeys.cloudModel, model);
-    await _saveString(LocalAiSettingsKeys.cloudApiKey, savedKey);
+    await rememberProviderKey(await SharedPreferences.getInstance(), savedKey);
   }
 
   Future<void> _useCloudModel(String? model) async {
@@ -858,32 +857,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _loadProfileCloudApiKeysIfNeeded() async {
-    try {
-      final profile = await const FirebaseProfileService().fetchProfile();
-      final profileKeys = profile?.cloudApiKeys ?? const <String, String>{};
-      if (!mounted || profileKeys.isEmpty) return;
-      final merged = {..._cloudApiKeys, ...profileKeys};
-      final currentKey = cloudApiKeyForProvider(
-        merged,
-        _localAiProvider,
-        legacyApiKey: _cloudApiKeyController.text,
-      );
-      setState(() {
-        _cloudApiKeys = merged;
-        _cloudApiKeyController.text = currentKey;
-      });
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        LocalAiSettingsKeys.cloudApiKeys,
-        cloudApiKeysToJson(merged),
-      );
-      await prefs.setString(LocalAiSettingsKeys.cloudApiKey, currentKey);
-    } catch (_) {
-      // Profile sync is optional; local-only use should not be blocked.
-    }
-  }
-
   Future<void> _saveHuggingFaceToken(String value) async {
     await _saveString(LocalAiSettingsKeys.huggingFaceToken, value.trim());
     _huggingFaceTokenSyncTimer?.cancel();
@@ -894,6 +867,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _saveCloudApiKey(String value) async {
     final trimmed = value.trim();
+    if ('sk-or-v1-'.startsWith(trimmed) && trimmed.isNotEmpty) return;
+    if (looksLikeOpenAiSecret(trimmed)) {
+      _cloudApiKeyController.clear();
+      showErrorToast(
+        context,
+        'Keep OpenAI keys on your server. Use Compare picks instead.',
+      );
+      return;
+    }
     final slot = _cloudApiKeyStorageSlot;
     final nextKeys = {..._cloudApiKeys};
     if (trimmed.isEmpty) {
@@ -904,24 +886,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _cloudApiKeys = nextKeys);
 
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      LocalAiSettingsKeys.cloudApiKeys,
-      cloudApiKeysToJson(nextKeys),
-    );
-    await prefs.setString(LocalAiSettingsKeys.cloudApiKey, trimmed);
-
-    _cloudApiKeySyncTimer?.cancel();
-    _cloudApiKeySyncTimer = Timer(const Duration(milliseconds: 700), () {
-      unawaited(_syncCloudApiKeysToProfile(nextKeys));
-    });
-  }
-
-  Future<void> _syncCloudApiKeysToProfile(Map<String, String> keys) async {
-    try {
-      await const FirebaseProfileService().saveCloudApiKeysIfSignedIn(keys);
-    } catch (_) {
-      // Keep keys local if profile sync is unavailable or the user is signed out.
-    }
+    await prefs.setString(providerMapKey(prefs), cloudApiKeysToJson(nextKeys));
+    await rememberProviderKey(prefs, trimmed);
   }
 
   Future<void> _syncHuggingFaceTokenToProfile(String value) async {
@@ -1014,7 +980,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void dispose() {
     _downloads.removeListener(_onDownloadChanged);
     _huggingFaceTokenSyncTimer?.cancel();
-    _cloudApiKeySyncTimer?.cancel();
+
     _localEndpointController.dispose();
     _localServerModelController.dispose();
     _cloudEndpointController.dispose();
@@ -1071,6 +1037,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final accent = theme.colorScheme.secondary;
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       appBar: AppBar(
         title: const Text('Settings'),
         centerTitle: false,
@@ -1085,7 +1052,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            12,
+            16,
+            24 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
           children: [
             GlassPanel(
               padding: const EdgeInsets.all(20),
@@ -1101,7 +1073,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Connect your services and choose how recommendations work. AI is optional; your saved picks stay on this device.',
+                    'Connect your services and choose how recommendations work. AI is optional. Use Compare picks under a search to review matches locally or send one comparison to an owner-configured OpenAI gateway. Never paste an OpenAI key here.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: Colors.white70,
                       height: 1.45,
@@ -1410,9 +1382,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     icon: Icons.key_rounded,
                     title: 'Cloud API key',
                     subtitle:
-                        'Saved separately for $_localAiProvider. Signed-in profiles sync keys across devices; signed-out use stays local.',
+                        'For $_localAiProvider only. Stored in local preferences. Never enter an OpenAI key. Use Compare picks for owner-hosted OpenAI.',
                     controller: _cloudApiKeyController,
-                    hintText: 'Paste provider API key',
+                    hintText: 'Other provider key',
                     obscureText: true,
                     onChanged: (value) => _saveCloudApiKey(value),
                   ),
